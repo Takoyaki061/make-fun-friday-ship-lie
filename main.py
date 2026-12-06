@@ -24,6 +24,7 @@ def main() -> None:
     if not (1 <= len(text) <= 140) or not text.strip():
         raise SystemExit(f"line fails the gate at {len(text)} chars")
     os.makedirs("/output", exist_ok=True)
+    os.chmod("/output", 0o755)
     # Write atomically so a partial write never leaves a broken entry.
     fd, tmp = tempfile.mkstemp(dir="/output", prefix=".entry-")
     try:
@@ -33,6 +34,9 @@ def main() -> None:
     except BaseException:
         os.unlink(tmp)
         raise
+    # The grader runs as a different user (65534:65534): the output file
+    # must be world-readable (0644), not the 0600 mkstemp leaves behind.
+    os.chmod("/output/entry.txt", 0o644)
     # Verify what actually landed on disk.
     with open("/output/entry.txt", encoding="utf-8") as f:
         written = f.read()
