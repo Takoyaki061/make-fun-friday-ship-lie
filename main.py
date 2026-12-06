@@ -8,6 +8,7 @@ Python 3.13 standard library only. Deterministic: the same line every run.
 """
 
 import os
+import tempfile
 
 LINE = (
     "I'm on call this weekend anyway, so if it explodes "
@@ -17,10 +18,25 @@ LINE = (
 
 def main() -> None:
     text = LINE.strip()
-    assert 1 <= len(text) <= 140, f"line is {len(text)} chars, must be 1-140"
+    # Self-gate: mirror the competition gate (1-140 chars, not only
+    # whitespace) so a bad line fails loudly instead of writing an
+    # invalid entry.
+    if not (1 <= len(text) <= 140) or not text.strip():
+        raise SystemExit(f"line fails the gate at {len(text)} chars")
     os.makedirs("/output", exist_ok=True)
-    with open("/output/entry.txt", "w", encoding="utf-8") as f:
-        f.write(text)
+    # Write atomically so a partial write never leaves a broken entry.
+    fd, tmp = tempfile.mkstemp(dir="/output", prefix=".entry-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, "/output/entry.txt")
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    # Verify what actually landed on disk.
+    with open("/output/entry.txt", encoding="utf-8") as f:
+        written = f.read()
+    assert written == text, "entry.txt does not match the line"
 
 
 if __name__ == "__main__":
